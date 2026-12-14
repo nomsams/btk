@@ -354,6 +354,13 @@ body.page-guides-off .pdf-split-warning::after { display: none; }
 body.pdf-measuring .html2pdf__overlay { pointer-events: none !important; }
 @media print { #pageGuides { display: none !important; } .pdf-split-warning { outline: none !important; } .pdf-split-warning::after { display: none !important; } }
 
+/* Bulk selection of items / sub-items */
+.bulk-select { position: absolute; left: -17px; top: 16px; width: 14px; height: 14px; margin: 0; cursor: pointer; z-index: 6; }
+.included-item > .bulk-select { left: 3px; top: 12px; }
+.quote-item:has(> .bulk-select:checked) > .item-meta, .included-item:has(> .bulk-select:checked) > .item-meta { background-color: #e8f1ff; border-radius: 4px; }
+#bulkToolbar { position: fixed; bottom: 10px; left: 10px; z-index: 1500; display: flex; gap: 6px; align-items: center; background: rgba(255,255,255,0.97); border: 1px solid #3b82f6; border-radius: 6px; padding: 6px 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.2); font-size: 10pt; }
+#bulkToolbar button { cursor: pointer; padding: 4px 8px; border: 1px solid #bbb; background: #f5f5f5; border-radius: 4px; font-size: 10pt; }
+#bulkToolbar #bulkAddBtn { background: #3b82f6; border-color: #2563eb; color: #fff; }
 /* Undo / redo / version history toolbar */
 #historyToolbar { position: fixed; bottom: 10px; right: 10px; z-index: 1500; display: flex; gap: 5px; align-items: center; background: rgba(255,255,255,0.95); border: 1px solid #ccc; border-radius: 6px; padding: 5px; box-shadow: 0 1px 4px rgba(0,0,0,0.15); font-size: 10pt; }
 #historyToolbar button { cursor: pointer; padding: 4px 8px; border: 1px solid #bbb; background: #f5f5f5; border-radius: 4px; font-size: 10pt; }
@@ -535,6 +542,14 @@ body.vendor-print-mode .vendor-price-details, body.vendor-print-mode .vendor-ite
   <button type="button" id="versionHistoryBtn" title="Automatiskt sparade versioner i denna webbläsare">🕘 Versioner</button>
 </div>
 
+<div id="bulkToolbar" class="screen-only" style="display:none;">
+  <b id="bulkCount">0 markerade</b>
+  <label title="Procent som läggs till (eller dras ifrån, t.ex. -5) i den lilla rutan (+x %) på varje markerad rad">Påslag: <input type="number" id="bulkValue" value="10" step="1" style="width:70px;"> %</label>
+  <button type="button" id="bulkAddBtn" title="Lägger värdet till rutan på varje markerad rad (+10 på +30 % blir +40 %)">Lägg till (±)</button>
+  <button type="button" id="bulkSetBtn" title="Sätter rutan på varje markerad rad till exakt värdet">Sätt till</button>
+  <button type="button" id="bulkClearBtn">Avmarkera</button>
+</div>
+
 <div id="formatting-toolbar" class="screen-only">
   <button id="bold-btn" title="Fet (Ctrl+B)"><b>B</b></button>
   <button id="italic-btn" title="Kursiv (Ctrl+I)"><i>I</i></button>
@@ -584,6 +599,7 @@ body.vendor-print-mode .vendor-price-details, body.vendor-print-mode .vendor-ite
 
     <div class="checkbox-group screen-only">
         <label><input type="checkbox" id="showProjectNumber" /> Visa Projekt Nummer</label>
+        <label title="Döljer raden 'Ref:' på sidan, i utskrift och i PDF"><input type="checkbox" id="showReferenceChk" checked /> Visa Ref</label>
         <label><input type="checkbox" id="showDecimals" /> Visa decimaler</label>
         <span style="display:inline-flex; align-items:center; gap:4px;" title="Visar var sidorna bryts (syns bara på skärmen, skrivs aldrig ut). Bilder som skulle delas mellan två sidor markeras med röd ram.">
             <label><input type="checkbox" id="showPageGuidesChk" checked /> Visa sidbrytningar för</label>
@@ -694,7 +710,7 @@ body.vendor-print-mode .vendor-price-details, body.vendor-print-mode .vendor-ite
         <div><strong id="fromLabel">Från:</strong><p class="editable p-editable" contenteditable="true" id="companyB"></p></div>
     </div>
 
-    <div class="reference"><strong id="refLabel">Ref:</strong><span class="editable" contenteditable="true" id="reference"></span></div>
+    <div class="reference" id="referenceRow"><strong id="refLabel">Ref:</strong><span class="editable" contenteditable="true" id="reference"></span></div>
 
     <div id="infoSectionContainer">
         <h3 id="infoImagesHeading" class="name editable" contenteditable="true" data-field="infoImagesHeading">Info / Bilder</h3>
@@ -729,6 +745,7 @@ body.vendor-print-mode .vendor-price-details, body.vendor-print-mode .vendor-ite
         <div id="itemsList"></div>
         <div class="total-price" id="totalPrice"><span id="totalLabel" class="editable" contenteditable="true" data-field="totalLabel">Total:</span><span id="totalValue">0 SEK</span></div>
         <button class="add-button screen-only" id="addItemButton">+ Lägg till ny artikel</button>
+        <button class="add-button screen-only" id="selectAllMainBtn" style="background-color:#3b82f6;" title="Markera alla rader (artiklar och underposter) i huvudlistan för gruppändring av påslag">☑ Markera alla</button>
         <button class="add-button screen-only" id="addSeparatorButton">+ Lägg till separator</button>
     </div>
 
@@ -745,6 +762,7 @@ body.vendor-print-mode .vendor-price-details, body.vendor-print-mode .vendor-ite
         </div>
         <div id="optionalItemsList"></div>
         <button class="add-optional-button screen-only" id="addOptionalItemButton">+ Lägg till ny artikel</button>
+        <button class="add-optional-button screen-only" id="selectAllOptionalBtn" style="background-color:#3b82f6;" title="Markera alla rader i alternativlistan för gruppändring av påslag">☑ Markera alla</button>
         <button class="add-optional-button screen-only" id="addOptionalSeparatorButton">+ Lägg till separator</button>
     </div>
 
@@ -1078,7 +1096,7 @@ function applyQuoteDefaults(q) {
         marginPercentage: 0, currencyMultiplicator: 11.8, useMultipleCurrencies: false, usdToSekRate: 10.50, eurToSekRate: 11.50,
         showSignature: false, showTillSection: true, removeTotal: false, defaultLogoWidth: 200, useCustomCurrency: false,
         customCurrency: 'EUR', centerImagesByDefault: true, marginCalculationMode: 'markup', multiplyCustomCurrency: false,
-        moveInfoSectionUp: false, wordSmartLineJoin: true
+        moveInfoSectionUp: false, wordSmartLineJoin: true, showReference: true
     };
     Object.keys(defaults).forEach(k => { if (q[k] === undefined) q[k] = defaults[k]; });
     if (q.separators === undefined || q.separators === null) q.separators = {};
@@ -1238,6 +1256,8 @@ function loadQuoteData(data, loadedFileName=null){
     document.getElementById('showDecimals').checked=q.showDecimals || false;
     document.getElementById('showProjectNumber').checked = q.projectNumberVisible || false; 
     document.getElementById('projectNumberDiv').style.display = (q.projectNumberVisible) ? 'block' : 'none';
+    document.getElementById('showReferenceChk').checked = q.showReference !== false;
+    applyReferenceVisibility();
     document.getElementById('addSignatureCheck').checked = q.showSignature || false;
     document.getElementById('signatureSection').style.display = (q.showSignature) ? 'block' : 'none';
     document.getElementById('toggleTillSectionChk').checked = q.showTillSection;
@@ -1261,7 +1281,8 @@ function loadQuoteData(data, loadedFileName=null){
 }
 
 function reRenderAll(){
-    renumberAllItems(); 
+    pendingBlurRender = false;
+    renumberAllItems();  
     const { distributionRatio } = updatePrices();
     loadItems(jsonData.items,'itemsList', distributionRatio);
     loadItems(jsonData.optionalItems,'optionalItemsList', 1);
@@ -1279,7 +1300,9 @@ function reRenderAll(){
     updateMarginLabel();
     renderSectionSeparators();
     toggleInfoSectionPosition();
+    applyReferenceVisibility();
     updateWidthGrid();
+    updateBulkToolbar();
     schedulePageGuides();
 }
 
@@ -1521,7 +1544,8 @@ function loadItems(items, containerId, distributionRatio = 1){
         const margin = parseFloat(it.marginPercentage) || 0;
         const itemDiv = document.createElement('div');
         itemDiv.className = `quote-item ${it.isPriceBakedIn ? 'baked-in' : ''} ${it.isHiddenFromPrint ? 'hidden-from-print' : ''}`;
-        itemDiv.dataset.index = idx; 
+        itemDiv.appendChild(makeBulkCheckbox(it));
+        itemDiv.dataset.index = idx;  
         itemDiv.dataset.itemId = it.id || `item-${containerId}-${idx}`; 
 
         const meta = document.createElement('div'); meta.className = 'item-meta';
@@ -1605,8 +1629,9 @@ function loadItems(items, containerId, distributionRatio = 1){
             if (sItem.isHiddenFromPrint === undefined) sItem.isHiddenFromPrint = false;
             if (sItem.vendorNotes === undefined) sItem.vendorNotes = "";
             const subMargin = parseFloat(sItem.marginPercentage) || 0;
-            const included = document.createElement('div'); 
+            const included = document.createElement('div');
             included.className = `included-item ${sItem.isPriceBakedIn ? 'baked-in' : ''} ${sItem.isHiddenFromPrint ? 'hidden-from-print' : ''}`;
+            included.appendChild(makeBulkCheckbox(sItem));
             const sMeta = document.createElement('div'); sMeta.className = 'item-meta';
             const subBakedInIconHTML = sItem.isPriceBakedIn ? `<span class="screen-only baked-in-icon" title="${translations[currentLanguage].bakedInPriceTooltip}">👨‍🍳</span>` : '';
 
@@ -2324,6 +2349,16 @@ function handleQuantityChange(inp){
 }
 
 document.getElementById('swapButton').addEventListener('click',()=>{ [jsonData.companyA, jsonData.companyB] = [jsonData.companyB, jsonData.companyA]; saveToLocal(); loadQuoteData(jsonData, currentFileName); });
+// "Ref:" row: hidden with display:none so it is also gone in print and PDF
+function applyReferenceVisibility() {
+    const row = document.getElementById('referenceRow');
+    if (row) row.style.display = (jsonData && jsonData.quote && jsonData.quote.showReference === false) ? 'none' : '';
+}
+document.getElementById('showReferenceChk').addEventListener('change', function() {
+    jsonData.quote.showReference = this.checked;
+    applyReferenceVisibility();
+    saveToLocal();
+});
 document.getElementById('showProjectNumber').addEventListener('change', function(){ document.getElementById('projectNumberDiv').style.display=this.checked?'block':'none'; jsonData.quote.projectNumberVisible = this.checked; saveToLocal(); });
 document.getElementById('addSignatureCheck').addEventListener('change', function(){ document.getElementById('signatureSection').style.display=this.checked?'block':'none'; jsonData.quote.showSignature = this.checked; saveToLocal(); });
 document.getElementById('toggleTillSectionChk').addEventListener('change', function(){ jsonData.quote.showTillSection = this.checked; applyTillSectionVisibility(); saveToLocal(); updatePdfFileNameInput(); });
@@ -2653,14 +2688,48 @@ function onEditableInput(e){
     }
 }
 
+// Leaving a price/margin box redraws the list. Doing that immediately on blur destroyed the button or
+// row you were clicking (mousedown blurs the box first), so the click was lost and dragging an item out
+// of a focused box broke. The redraw now waits until the mouse button is released, then the box you
+// clicked into (if any) gets its focus back.
+var pendingBlurRender = false, mouseIsDown = false, mouseDownLocator = null, blurRenderFallback = null;
 function onEditableBlur(e) {
     activeEditingElement = null;
     hideFormattingToolbar();
     const field = e.target.dataset.field;
     if (field === 'originalPriceAndCurrency' || field === 'marginPercentage' || field === 'targetPrice' || field === 'subItemTargetPrice') {
-        reRenderAll();
+        pendingBlurRender = true;
+        if (!mouseIsDown) setTimeout(flushPendingRender, 0);
+        else { clearTimeout(blurRenderFallback); blurRenderFallback = setTimeout(flushPendingRender, 5000); } // lost mouse events
     }
 }
+function flushPendingRender() {
+    if (!pendingBlurRender) return;
+    pendingBlurRender = false;
+    const loc = mouseDownLocator;
+    mouseDownLocator = null;
+    reRenderAll();
+    if (loc) {
+        const target = document.querySelector(loc);
+        if (target && target.isContentEditable) {
+            target.focus();
+            const range = document.createRange(); range.selectNodeContents(target); range.collapse(false);
+            const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+        }
+    }
+}
+function locatorFor(el) {
+    const ed = el && el.closest ? el.closest('[contenteditable="true"][data-field]') : null;
+    if (!ed || !ed.dataset.item) return null;
+    return `[contenteditable="true"][data-item="${ed.dataset.item}"][data-index="${ed.dataset.index}"]` +
+        (ed.dataset.includedIndex !== undefined ? `[data-included-index="${ed.dataset.includedIndex}"]` : ':not([data-included-index])') +
+        `[data-field="${ed.dataset.field}"]`;
+}
+document.addEventListener('mousedown', (e) => { mouseIsDown = true; mouseDownLocator = locatorFor(e.target); }, true);
+['mouseup', 'dragend', 'drop'].forEach(ev => document.addEventListener(ev, () => {
+    mouseIsDown = false;
+    if (pendingBlurRender) setTimeout(flushPendingRender, 0);   // after the click handler of the button has run
+}, true));
 function updateLiveDOMPrices(containerId, mainIndex, subIndex) {
     const arr = (containerId === 'itemsList') ? jsonData.items : jsonData.optionalItems;
     if (!arr[mainIndex]) return;
@@ -4436,6 +4505,75 @@ async function renderVersionList() {
             </div>
         </div>`).join('');
 }
+
+// --- Bulk selection: mark several items / sub-items, then change their % box in one go ---
+// Selection holds the item OBJECTS (not row numbers), so it survives re-renders, reordering and moves
+// between the lists. Objects that no longer exist (deleted, undo, loaded file) drop out automatically.
+var bulkSelected = new Set();
+
+function makeBulkCheckbox(obj) {
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'bulk-select screen-only';
+    cb.title = 'Markera för gruppändring av påslag';
+    cb.checked = bulkSelected.has(obj);
+    cb.addEventListener('change', () => {
+        if (cb.checked) bulkSelected.add(obj); else bulkSelected.delete(obj);
+        updateBulkToolbar();
+    });
+    return cb;
+}
+
+function updateBulkToolbar() {
+    const live = new Set();
+    ((jsonData && jsonData.items) || []).concat((jsonData && jsonData.optionalItems) || []).forEach(it => {
+        if (!it || it.type === 'separator') return;
+        live.add(it);
+        (it.subItems || []).forEach(s => live.add(s));
+    });
+    bulkSelected.forEach(o => { if (!live.has(o)) bulkSelected.delete(o); });
+    const bar = document.getElementById('bulkToolbar');
+    if (!bar) return;
+    bar.style.display = bulkSelected.size ? 'flex' : 'none';
+    const count = document.getElementById('bulkCount');
+    if (count && !count.dataset.flash) count.textContent = bulkSelected.size + (bulkSelected.size === 1 ? ' markerad' : ' markerade');
+}
+
+function selectAllRows(list) {
+    (list || []).forEach(it => {
+        if (!it || it.type === 'separator') return;
+        bulkSelected.add(it);
+        (it.subItems || []).forEach(s => bulkSelected.add(s));
+    });
+    reRenderAll();
+}
+
+function applyBulkMargin(mode) {
+    const v = parseFloat(String(document.getElementById('bulkValue').value).replace(',', '.'));
+    if (isNaN(v)) { alert('Skriv ett tal i rutan (t.ex. 10 eller -5).'); return; }
+    if (!bulkSelected.size) return;
+    let n = 0, clamped = 0;
+    bulkSelected.forEach(o => {
+        const current = parseFloat(o.marginPercentage) || 0;
+        let next = Math.round((mode === 'add' ? current + v : v) * 100) / 100;
+        if (next < -100) { next = -100; clamped++; }   // below -100 % the price would turn negative
+        o.marginPercentage = next;
+        n++;
+    });
+    saveToLocal();
+    reRenderAll();
+    const count = document.getElementById('bulkCount');
+    count.dataset.flash = '1';
+    count.textContent = `✔ ${n} rader ändrade (${mode === 'add' ? (v >= 0 ? '+' : '') + v + ' %' : 'satt till ' + v + ' %'})${clamped ? ' – ' + clamped + ' begränsade till -100 %' : ''}`;
+    setTimeout(() => { delete count.dataset.flash; updateBulkToolbar(); }, 3500);
+}
+
+document.getElementById('bulkAddBtn').addEventListener('click', () => applyBulkMargin('add'));
+document.getElementById('bulkSetBtn').addEventListener('click', () => applyBulkMargin('set'));
+document.getElementById('bulkClearBtn').addEventListener('click', () => { bulkSelected.clear(); reRenderAll(); });
+document.getElementById('bulkValue').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyBulkMargin('add'); } });
+document.getElementById('selectAllMainBtn').addEventListener('click', () => selectAllRows(jsonData.items));
+document.getElementById('selectAllOptionalBtn').addEventListener('click', () => selectAllRows(jsonData.optionalItems));
 
 // --- PDF clone (shared by "Spara som PDF" and the page guides, so both see the same layout) ---
 function buildPdfClone() {

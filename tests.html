@@ -237,6 +237,86 @@ async function run() {
         check('PDF-kopian har inga skärmmarkeringar', clone.querySelectorAll('.pdf-split-warning, .page-guide-line').length === 0 || [...clone.querySelectorAll('.page-guide-line')].every(l => l.closest('.screen-only')), true);
     });
 
+    group('Ref: visa/dölj');
+    await safe('reference toggle', async () => {
+        load(quote({ showReference: false }, [item('A', 1, 1)]));
+        check('Dold Ref: raden har display:none', doc.getElementById('referenceRow').style.display, 'none');
+        check('Dold Ref: rutan är avbockad', doc.getElementById('showReferenceChk').checked, false);
+        check('Dold Ref: även i PDF-kopian', w.buildPdfClone().querySelector('#referenceRow').style.display, 'none');
+        load(quote({}, [item('A', 1, 1)]));
+        check('Standard: Ref visas', [doc.getElementById('referenceRow').style.display, doc.getElementById('showReferenceChk').checked], ['', true]);
+        doc.getElementById('showReferenceChk').click();
+        check('Kryssrutan döljer och sparar valet', [doc.getElementById('referenceRow').style.display, w.jsonData.quote.showReference], ['none', false]);
+    });
+
+    group('Påslagsrutor vid flytt och gruppändring');
+    await safe('bulk', async () => {
+        const s = (n, m) => ({ subItemName: n, subItemQuantity: 1, subItemOriginalPrice: 10, marginPercentage: m });
+        const base = () => quote({}, [item('A', 1, 100, 'SEK', { marginPercentage: 30, subItems: [s('sa', 20)] }), item('B', 1, 100, 'SEK', { marginPercentage: 10 }), item('C', 1, 100, 'SEK', { marginPercentage: 50 })], { optionalItems: [item('O1', 1, 100, 'SEK', { marginPercentage: 5 }), item('O2', 1, 100, 'SEK', { marginPercentage: 15 })] });
+        load(base());
+        w.toggleItemOptionality('itemsList', 0);
+        check('⇅ behåller påslag (även underpost)', w.jsonData.optionalItems.map(i => [i.name, i.marginPercentage, (i.subItems || []).map(x => x.marginPercentage)]), [['O1', 5, []], ['O2', 15, []], ['A', 30, [20]]]);
+        load(base());
+        w.eval('optionalItemsSortable').options.onAdd({ from: doc.getElementById('itemsList'), oldIndex: 1, newIndex: 1 }); // let-binding: read it inside the frame
+        check('Dra-och-släpp behåller påslag', w.jsonData.optionalItems.map(i => [i.name, i.marginPercentage]), [['O1', 5], ['B', 10], ['O2', 15]]);
+
+        load(base());
+        const A = w.jsonData.items[0], sa = A.subItems[0], C = w.jsonData.items[2], O1 = w.jsonData.optionalItems[0];
+        [A, sa, O1].forEach(o => w.bulkSelected.add(o));
+        w.reRenderAll();
+        check('Markerade rader visas som ikryssade', doc.querySelectorAll('.bulk-select:checked').length, 3);
+        check('Verktygsfältet visas', doc.getElementById('bulkToolbar').style.display, 'flex');
+        doc.getElementById('bulkValue').value = '10';
+        w.applyBulkMargin('add');
+        check('Lägg till +10: markerade ändras, andra inte', [A.marginPercentage, sa.marginPercentage, O1.marginPercentage, C.marginPercentage], [40, 30, 15, 50]);
+        check('Rutorna visar nya värden', [...doc.querySelectorAll('.margin-display')].map(e => e.textContent), ['+40%', '+30%', '+10%', '+50%', '+15%', '+15%']);
+        doc.getElementById('bulkValue').value = '-5.5';
+        w.applyBulkMargin('add');
+        check('Minskning med decimal (-5.5)', [A.marginPercentage, sa.marginPercentage, O1.marginPercentage], [34.5, 24.5, 9.5]);
+        doc.getElementById('bulkValue').value = '12';
+        w.applyBulkMargin('set');
+        check('Sätt till 12', [A.marginPercentage, sa.marginPercentage, O1.marginPercentage, C.marginPercentage], [12, 12, 12, 50]);
+        doc.getElementById('bulkValue').value = '-150';
+        w.applyBulkMargin('set');
+        check('Aldrig under -100 %', [A.marginPercentage, sa.marginPercentage], [-100, -100]);
+        check('Priset räknas om med nytt påslag (-100 % = 0)', Math.round(w.jsonData.items[0].targetPrice), 0);
+        w.toggleItemOptionality('itemsList', 0);
+        check('Markeringen följer med när raden flyttas', w.bulkSelected.has(A) && doc.querySelectorAll('.bulk-select:checked').length, 3);
+        w.jsonData.optionalItems = w.jsonData.optionalItems.filter(i => i !== O1);
+        w.reRenderAll();
+        check('Borttagna rader släpps ur markeringen', w.bulkSelected.size, 2);
+        w.bulkSelected.clear(); w.reRenderAll();
+        check('Verktygsfältet döljs utan markering', doc.getElementById('bulkToolbar').style.display, 'none');
+    });
+
+    group('Word → JSON (docx-import)');
+    await safe('docx import', async () => {
+        const D = w.__dewordifyInternals;
+        const H = D.classifyHeading;
+        check('Rubriker: hela texten räknas', [H('Villkor', false), H('Allmänna villkor:', false), H('Terms and Conditions', false), H('Info / Bilder', false), H('Alternativ / Ytterligare Artiklar', false)], ['terms', 'terms', 'terms', 'info', 'optional']);
+        check('Villkorstext som nämner ord är inte rubrik', [H('Betalningsvillkor: 30 dagar netto.', false), H('Alla priser anges exklusive moms. För mer information kontakta oss.', false), H('Bilder och ritningar är endast illustrativa.', false), H('Terms apply to all alternativ offers.', false)], [null, null, null, null]);
+        check('Rubrikstil får lösare matchning', [H('Leverans- och betalningsvillkor', true), H('Leverans- och betalningsvillkor', false)], ['terms', null]);
+
+        const mkImg = (c) => { const cv = doc.createElement('canvas'); cv.width = 400; cv.height = 250; const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 400, 250); return cv.toDataURL('image/png'); };
+        const terms = ['Betalningsvillkor: 30 dagar netto.', 'Alla priser anges exklusive moms. För mer information kontakta oss.', 'Bilder och ritningar är endast illustrativa.', 'Terms apply to all alternativ offers.', 'Rad ett.<br>Rad två.', '<b>Fet</b> text och <i>kursiv</i> text.', 'Sista villkoret.'];
+        load(quote({ wordSmartLineJoin: false }, [item('Artikel', 1, 100)], {
+            optionalItems: [item('Alt', 1, 50)], terms,
+            infoImages: [{ type: 'text', content: 'Infotext ett.', centering: 'left' }, { type: 'image', src: mkImg('#c33'), width: 400, centering: 'left' }, { type: 'page-break' }, { type: 'text', content: 'Infotext två.', centering: 'center' }]
+        }));
+        w.saveToLocal();
+        let blob = null; const origSaveAs = w.saveAs; w.saveAs = (b) => { blob = b; };
+        await w.__wordifyInternals.generateWordDocument();
+        w.saveAs = origSaveAs;
+        const r = await D.docxToQuoteData(blob);
+        check('Alla villkor importeras i rätt ordning', r.data.terms, terms);
+        check('Villkor + info + alternativ syns', [r.data.quote.visibility.terms, r.data.quote.visibility.info, r.data.quote.visibility.optional], [true, true, true]);
+        check('Artiklar och alternativ', [r.data.items.length, r.data.optionalItems.length], [1, 1]);
+        check('Info: text, bild, sidbrytning, text (med justering)', r.data.infoImages.map(i => i.type + (i.centering ? ':' + i.centering : '')), ['text:left', 'image:left', 'page-break', 'text:center']);
+        check('Bildens storlek hämtas från Word-filen', r.data.infoImages[1].width, 400);
+        check('Inga image_row-poster (appen känner inte till dem)', r.data.infoImages.some(i => i.type === 'image_row'), false);
+        check('Villkor hamnar inte i info-texten', r.data.infoImages.filter(i => i.type === 'text').map(i => i.content), ['Infotext ett.', 'Infotext två.']);
+    });
+
     group('Utskrift (Chrome) och bildbredd');
     await safe('print layout', async () => {
         const savedMode = localStorage.getItem('pageGuidesMode');
